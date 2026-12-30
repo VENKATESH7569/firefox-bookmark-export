@@ -8,6 +8,7 @@ import os
 import socket
 import sqlite3
 import sys
+from contextlib import closing
 from datetime import datetime
 from pathlib import Path
 from textwrap import dedent, indent
@@ -908,8 +909,8 @@ def main(arglist=None):  # noqa: PLR0912
 
     if opts.in_db:
         print(f"Reading {opts.in_db}")
-        con = sqlite3.connect(str(opts.in_db))
-        n_hosts, bookmarks = get_bookmarks_from_db(con)
+        with closing(sqlite3.connect(str(opts.in_db))) as con:
+            n_hosts, bookmarks = get_bookmarks_from_db(con)
 
         write_bookmarks_html(opts.output_file, bookmarks, opts.cp_dir)
 
@@ -922,7 +923,9 @@ def main(arglist=None):  # noqa: PLR0912
             )
 
         if opts.md_bydate:
-            write_bookmarks_markdown_by_date(str(opts.md_bydate), n_hosts, bookmarks)
+            write_bookmarks_markdown_by_date(
+                opts.md_bydate, n_hosts, bookmarks, opts.cp_dir
+            )
 
         if opts.csv_file:
             write_bookmarks_csv(opts.csv_file, bookmarks, opts.cp_dir)

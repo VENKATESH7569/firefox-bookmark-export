@@ -598,3 +598,53 @@ def test_db_output_update_by_host(setup_tmp_source_and_output, capsys):
     assert "Done." in captured.out
     n_rows = get_db_table_row_count(out_db, "bookmarks")
     assert n_rows == 7
+
+
+@pytest.mark.parametrize("copy_files", [False, True])
+def test_dated_markdown_from_archive(setup_tmp_source_and_output, copy_files):
+    source, output = setup_tmp_source_and_output
+    archive = output / "archive.sqlite"
+    for host in ("desktop", "laptop"):
+        assert (
+            fbx.main(
+                [
+                    "--places-file",
+                    str(source),
+                    "--host-name",
+                    host,
+                    "--output-folder",
+                    str(output),
+                    "--output-sqlite",
+                    archive.name,
+                ]
+            )
+            == 0
+        )
+
+    args = [
+        "--from-sqlite",
+        str(archive),
+        "--output-folder",
+        str(output),
+        "--output-name",
+        "links.html",
+        "--md",
+        "--by-date",
+        "--csv",
+    ]
+    copies = output / "copies"
+    if copy_files:
+        copies.mkdir()
+        args.extend(["--cp-dir", str(copies)])
+
+    assert fbx.main(args) == 0
+    archive.unlink()  # A live SQLite connection would prevent deletion on Windows.
+    dated = output / "links-bydate.md"
+    text = dated.read_text()
+    assert "Host: `desktop`" in text and "Host: `laptop`" in text
+    dates = [line for line in text.splitlines() if line.startswith("Added: ")]
+    assert dates and dates == sorted(dates)
+    for path in (dated, output / "links.csv"):
+        assert path.stat().st_size > 0
+        if copy_files:
+            assert (copies / path.name).read_bytes() == path.read_bytes()
